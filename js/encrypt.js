@@ -40,21 +40,17 @@ function initializeEncryptTab() {
     // リアルタイム暗号化
     if (document.getElementById("realtimeMode").checked && e.target.value.trim().length > 0) {
       performRealtimeEncryption();
-    } else if (e.target.value.trim().length === 0) {
+    } else {
       clearEncryptionDisplay();
     }
   });
 
   // オプション変更時もリアルタイム更新
-  document.getElementById("removeSpace").addEventListener("change", () => {
+  for (const id of ["removeSpace", "removeSymbol"]) document.getElementById(id).addEventListener("change", () => {
     if (document.getElementById("realtimeMode").checked && document.getElementById("plaintext").value.trim().length > 0) {
       performRealtimeEncryption();
-    }
-  });
-
-  document.getElementById("removeSymbol").addEventListener("change", () => {
-    if (document.getElementById("realtimeMode").checked && document.getElementById("plaintext").value.trim().length > 0) {
-      performRealtimeEncryption();
+    } else {
+      clearEncryptionDisplay();
     }
   });
 
@@ -136,6 +132,7 @@ function performRealtimeEncryption() {
 }
 
 function clearEncryptionDisplay() {
+  stopRailPlayback(animationState);
   document.getElementById("cleanedText").textContent = "";
   document.getElementById("railDisplay").replaceChildren();
   document.getElementById("intermediateText").replaceChildren();
@@ -347,70 +344,11 @@ function clearText() {
 
 // エクスポート機能
 function exportAsImage() {
-  if (!document.querySelector('#railDisplay .rail-grid')) {
-    showToast(document.querySelector('#exportControls button'), i18n.t('message.20'), "error");
-    return;
-  }
-  exportRailAsCanvas();
-}
-
-function exportRailAsCanvas() {
-  const railGrid = document.querySelector('.rail-grid');
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  
-  // キャンバスサイズ設定
-  canvas.width = 800;
-  canvas.height = 400;
-  
-  // 背景色
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  
-  // フォント設定
-  ctx.fillStyle = '#333333';
-  ctx.font = '16px monospace';
-  
-  // レール配置を描画
-  const rows = railGrid.querySelectorAll('.rail-row');
-  let yPos = 50;
-  
-  rows.forEach((row, rowIndex) => {
-    const label = row.querySelector('.rail-label').textContent;
-    ctx.fillText(label, 20, yPos);
-    
-    const cells = row.querySelectorAll('.rail-cell');
-    let xPos = 120;
-    
-    cells.forEach(cell => {
-      // セルの背景
-      if (cell.classList.contains('filled')) {
-        ctx.fillStyle = '#e0e0e0';
-        ctx.fillRect(xPos, yPos - 20, 30, 25);
-        
-        // 文字
-        ctx.fillStyle = '#333333';
-        ctx.fillText(cell.textContent, xPos + 8, yPos - 2);
-      } else {
-        ctx.strokeStyle = '#cccccc';
-        ctx.strokeRect(xPos, yPos - 20, 30, 25);
-      }
-      xPos += 35;
-    });
-    
-    yPos += 40;
-  });
-  
-  // ダウンロード
-  const link = document.createElement('a');
-  link.download = 'railfence-cipher.png';
-  link.href = canvas.toDataURL();
-  link.click();
-  showToast(document.querySelector('#exportControls button'), i18n.t('message.21'), "success");
+  saveRailImage("railDisplay", "exportControls", "railfence-cipher.png");
 }
 
 function exportAsText() {
-  const railGrid = document.querySelector('.rail-grid');
+  const railGrid = document.querySelector('#railDisplay .rail-grid');
   if (!railGrid) {
     showToast(document.querySelector('#exportControls button:nth-child(2)'), i18n.t('message.20'), "error");
     return;
@@ -451,7 +389,7 @@ function exportAsText() {
   const intermediateText = document.getElementById("intermediateText").textContent;
   const cipherResult = document.querySelector("#cipherResult span").textContent;
   
-  textOutput += "\n" + intermediateText.replace(/<[^>]*>/g, '') + "\n";
+  textOutput += "\n" + intermediateText + "\n";
   textOutput += cipherResult + "\n";
   
   // ダウンロード
@@ -460,6 +398,7 @@ function exportAsText() {
   link.download = 'railfence-cipher.txt';
   link.href = URL.createObjectURL(blob);
   link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   showToast(document.querySelector('#exportControls button:nth-child(2)'), i18n.t('message.28'), "success");
 }
 
