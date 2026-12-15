@@ -86,3 +86,80 @@ test('頻度分析（Day009）へは「#」より後ろで渡し、favicon を d
   assert.ok(!lab.includes('?text='));
   assert.ok(fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes('<link rel="icon" href="data:," />'));
 });
+
+test('both PNG exports keep every cell inside the canvas at 500 columns and six rails', () => {
+  const drawn = [];
+  const canvas = {
+    getContext: () => ({
+      fillRect() {}, fillText() {},
+      strokeRect(x, y, w, h) {
+        assert.ok(x >= 0 && y >= 0 && x + w <= canvas.width && y + h <= canvas.height);
+        drawn.push(x + ',' + y);
+      }
+    }),
+    toDataURL() { return 'data:image/png;base64,'; }
+  };
+  const cells = Array.from({ length: 500 }, () => ({ classList: { contains: () => false } }));
+  const rows = Array.from({ length: 6 }, () => ({ querySelector: () => ({ textContent: 'Rail' }), querySelectorAll: () => cells }));
+  const document = {
+    addEventListener() {}, querySelectorAll: () => [], querySelector: () => ({ querySelectorAll: () => rows }),
+    createElement: tag => tag === 'canvas' ? canvas : { click() {} }
+  };
+  const ctx = vm.createContext({ document, i18n: { t: key => key } });
+  for (const file of ['common', 'encrypt', 'decrypt']) vm.runInContext(read('js/' + file + '.js'), ctx);
+  ctx.showToast = () => {};
+  for (const save of [ctx.exportAsImage, ctx.exportDecryptAsImage]) {
+    drawn.length = 0;
+    save();
+    assert.equal(new Set(drawn).size, 3000);
+  }
+});
+
+test('clearing the display also stops playback and drops the previous grid', () => {
+  const stopped = [];
+  const document = {
+    addEventListener() {}, querySelectorAll: () => [],
+    getElementById: () => ({ replaceChildren() {}, classList: { add() {} } })
+  };
+  const ctx = vm.createContext({ document, clearInterval: id => stopped.push(id) });
+  for (const file of ['common', 'encrypt', 'decrypt']) vm.runInContext(read('js/' + file + '.js'), ctx);
+  for (const [id, clear] of [['animationState', ctx.clearEncryptionDisplay], ['decryptAnimationState', ctx.clearDecryptionDisplay]]) {
+    const state = vm.runInContext(id, ctx);
+    Object.assign(state, { intervalId: 4, currentStep: 3, isPlaying: true, sequence: ['x'], railMatrix: [['x']] });
+    clear();
+    assert.equal(stopped.pop(), 4);
+    assert.equal(state.isPlaying, false);
+    assert.equal(state.currentStep, 0);
+    assert.equal(state.sequence.length, 0);
+    assert.equal(state.railMatrix, null);
+  }
+});
+
+test('changing lab settings discards the queued calculation and translated results', () => {
+  const nodes = {};
+  const get = id => nodes[id] ??= {
+    value: '', addEventListener(type, fn) { this[type] = fn; }, replaceChildren(...items) { this.items = items; }
+  };
+  const timers = new Set();
+  const ctx = vm.createContext({
+    document: { getElementById: get, addEventListener(type, fn) { if (type === 'DOMContentLoaded') fn(); } },
+    setTimeout: fn => { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn),
+    uiNode: () => ({}), i18n: { t: key => key }
+  });
+  vm.runInContext(read('js/lab.js'), ctx);
+  get('labCiphertext').value = 'ABC';
+  get('labRailRange').value = '2-6';
+  for (const id of ['labMethods', 'labRailRange', 'labWithOffsets']) {
+    ctx.performBruteForce();
+    assert.equal(timers.size, 1);
+    vm.runInContext('lastBruteForceResults = [1]', ctx);
+    get(id).change();
+    assert.equal(timers.size, 0);
+    assert.equal(vm.runInContext('lastBruteForceResults', ctx), null);
+    assert.equal(get('bruteForceResults').items.length, 0);
+  }
+  vm.runInContext('lastStatisticsResults = [1]', ctx);
+  get('labPlaintext').input({ target: { value: 'new' } });
+  assert.equal(vm.runInContext('lastStatisticsResults', ctx), null);
+  assert.equal(get('statisticsResults').items.length, 0);
+});

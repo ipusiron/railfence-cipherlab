@@ -1,14 +1,27 @@
 let lastBruteForceResults = null;
 let lastStatisticsResults = null;
+let pendingSearch;
+
+function clearSearch() {
+  clearTimeout(pendingSearch);
+  lastBruteForceResults = null;
+  document.getElementById('bruteForceResults').replaceChildren();
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('labCiphertext').addEventListener('input', event => {
+    clearSearch();
     document.getElementById('bruteForceBtn').disabled = !event.target.value.trim();
     renderLabTranspositionCheck();
   });
   document.getElementById('labPlaintext').addEventListener('input', event => {
+    lastStatisticsResults = null;
+    document.getElementById('statisticsResults').replaceChildren();
     document.getElementById('statisticsBtn').disabled = !event.target.value.trim();
   });
+  for (const id of ['labRailRange', 'labMethods', 'labWithOffsets']) {
+    document.getElementById(id).addEventListener('change', clearSearch);
+  }
   document.getElementById('transpositionCheck').addEventListener('change', renderTranspositionCheck);
   document.getElementById('ciphertext').addEventListener('input', renderTranspositionCheck);
   document.addEventListener('languagechange', () => {
@@ -18,6 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function performBruteForce() {
+  clearSearch();
   const cipher = document.getElementById('labCiphertext').value;
   const target = document.getElementById('bruteForceResults');
   if (!cipher.trim()) return target.replaceChildren(uiNode('p', '', i18n.t('message.42')));
@@ -25,8 +39,9 @@ function performBruteForce() {
   const selection = document.getElementById('labMethods').value;
   const methods = selection === 'both' ? ['sequential', 'zigzag'] : [selection];
   target.replaceChildren(uiNode('p', '', i18n.t('message.43')));
-  setTimeout(() => displayBruteForceResults(
-    RailfenceCore.bruteForce(cipher, min, max, methods, document.getElementById('labWithOffsets').checked)
+  const offsets = document.getElementById('labWithOffsets').checked;
+  pendingSearch = setTimeout(() => displayBruteForceResults(
+    RailfenceCore.bruteForce(cipher, min, max, methods, offsets)
   ), 0);
 }
 

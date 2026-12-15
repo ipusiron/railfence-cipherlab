@@ -42,7 +42,7 @@ function initializeDecryptTab() {
     // リアルタイム復号
     if (document.getElementById("decryptRealtimeMode").checked && e.target.value.trim().length > 0) {
       performRealtimeDecryption();
-    } else if (e.target.value.trim().length === 0) {
+    } else {
       clearDecryptionDisplay();
     }
   });
@@ -133,6 +133,8 @@ function performRealtimeDecryption() {
 }
 
 function decryptWithoutAnimation() {
+  stopRailPlayback(decryptAnimationState);
+  document.getElementById("decryptAnimationControls").classList.add("hidden");
   const text = document.getElementById("ciphertext").value.replace(/\n/g, "");
   const key = getDecryptKey();
   const railCount = key.rails;
@@ -233,15 +235,10 @@ function syncFromEncryptTab() {
     document.getElementById("decryptRailDirection").value = document.getElementById("railDirection").value;
     
     // 暗号文がある場合は自動入力
-    if (encryptCipherResult) {
-      const cipherText = document.querySelector("#cipherResult button").dataset.copyText;
-      const ciphertextArea = document.getElementById("ciphertext");
-      ciphertextArea.value = cipherText;
-      
-      // inputイベントを手動で発火してリアルタイム復号をトリガー
-      const event = new Event('input', { bubbles: true });
-      ciphertextArea.dispatchEvent(event);
-    }
+    const ciphertextArea = document.getElementById("ciphertext");
+    if (encryptCipherResult) ciphertextArea.value = document.querySelector("#cipherResult button").dataset.copyText;
+    // The key may have changed even if there is no new ciphertext to import.
+    ciphertextArea.dispatchEvent(new Event('input', { bubbles: true }));
     
     // 成功メッセージ表示
     const syncStatus = document.getElementById("syncStatus");
@@ -369,6 +366,9 @@ function decrypt() {
   };
 
   document.getElementById("decryptAnimationControls").classList.remove("hidden");
+  const play = document.getElementById("decryptPlayBtn");
+  play.disabled = false;
+  play.textContent = i18n.t('message.16');
   displayDecryptRailGrid(result.railMatrix, railCount, text.length, true);
 
   renderIntermediate("decryptIntermediateText", result.railMatrix);
@@ -443,6 +443,7 @@ function displayDecryptRailGrid(matrix, railCount, textLength, hideAll = false) 
 }
 
 function clearDecryptionDisplay() {
+  stopRailPlayback(decryptAnimationState);
   document.getElementById("decryptDisplay").replaceChildren();
   document.getElementById("decryptIntermediateText").replaceChildren();
   document.getElementById("plainResult").replaceChildren();
@@ -452,69 +453,7 @@ function clearDecryptionDisplay() {
 
 // エクスポート機能
 function exportDecryptAsImage() {
-  const railGrid = document.querySelector('#decryptDisplay .rail-grid');
-  if (!railGrid) {
-    showToast(document.querySelector('#decryptExportControls button'), i18n.t('message.20'), "error");
-    return;
-  }
-
-  // Canvas APIを使った簡易的な画像生成
-  exportDecryptRailAsCanvas();
-}
-
-function exportDecryptRailAsCanvas() {
-  const railGrid = document.querySelector('#decryptDisplay .rail-grid');
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  
-  // キャンバスサイズ設定
-  canvas.width = 800;
-  canvas.height = 400;
-  
-  // 背景色
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  
-  // フォント設定
-  ctx.fillStyle = '#333333';
-  ctx.font = '16px monospace';
-  
-  // レール配置を描画
-  const rows = railGrid.querySelectorAll('.rail-row');
-  let yPos = 50;
-  
-  rows.forEach((row, rowIndex) => {
-    const label = row.querySelector('.rail-label').textContent;
-    ctx.fillText(label, 20, yPos);
-    
-    const cells = row.querySelectorAll('.rail-cell');
-    let xPos = 120;
-    
-    cells.forEach(cell => {
-      // セルの背景
-      if (cell.classList.contains('filled')) {
-        ctx.fillStyle = '#e0e0e0';
-        ctx.fillRect(xPos, yPos - 20, 30, 25);
-        
-        // 文字
-        ctx.fillStyle = '#333333';
-        ctx.fillText(cell.textContent, xPos + 8, yPos - 2);
-      } else {
-        ctx.strokeStyle = '#cccccc';
-        ctx.strokeRect(xPos, yPos - 20, 30, 25);
-      }
-      xPos += 35;
-    });
-    
-    yPos += 40;
-  });
-  
-  // ダウンロード
-  const link = document.createElement('a');
-  link.download = 'railfence-decrypt.png';
-  link.href = canvas.toDataURL();
-  link.click();
-  showToast(document.querySelector('#decryptExportControls button'), i18n.t('message.21'), "success");
+  saveRailImage("decryptDisplay", "decryptExportControls", "railfence-decrypt.png");
 }
 
 function exportDecryptAsText() {
@@ -559,7 +498,7 @@ function exportDecryptAsText() {
   const intermediateText = document.getElementById("decryptIntermediateText").textContent;
   const plainResult = document.querySelector("#plainResult span").textContent;
   
-  textOutput += "\n" + intermediateText.replace(/<[^>]*>/g, '') + "\n";
+  textOutput += "\n" + intermediateText + "\n";
   textOutput += plainResult + "\n";
   
   // ダウンロード
@@ -568,6 +507,7 @@ function exportDecryptAsText() {
   link.download = 'railfence-decrypt.txt';
   link.href = URL.createObjectURL(blob);
   link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   showToast(document.querySelector('#decryptExportControls button:nth-child(2)'), i18n.t('message.28'), "success");
 }
 

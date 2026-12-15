@@ -111,7 +111,9 @@ function updateWarning(text, areaId = "warning-area") {
 }
 
 // コピー機能（改善版：XSS対策）
-function copyToClipboard(text, event) {
+let copyRequest = 0;
+async function copyToClipboard(text, event) {
+  const request = ++copyRequest;
   const btn = event ? event.target : null;
   const textToCopy = text || (btn ? btn.dataset.copyText : '');
 
@@ -120,11 +122,13 @@ function copyToClipboard(text, event) {
     return;
   }
 
-  navigator.clipboard.writeText(textToCopy).then(() => {
-    showToast(btn || document.body, i18n.t('message.8'));
-  }).catch(() => {
-    showToast(btn || document.body, i18n.t('message.9'), "error");
-  });
+  const current = () => request === copyRequest && (!btn || btn.isConnected);
+  try {
+    await navigator.clipboard.writeText(textToCopy);
+    if (current()) showToast(btn || document.body, i18n.t('message.8'));
+  } catch {
+    if (current()) showToast(btn || document.body, i18n.t('message.9'), "error");
+  }
 }
 
 // コピーボタンを安全に作成するヘルパー関数
@@ -222,6 +226,15 @@ function uiNode(tag, className = "", text = "") {
   return node;
 }
 
+function stopRailPlayback(state) {
+  clearInterval(state.intervalId);
+  state.intervalId = null;
+  state.isPlaying = false;
+  state.currentStep = 0;
+  state.railMatrix = null;
+  state.sequence = [];
+}
+
 function renderRailGrid(target, prefix, matrix, hideAll) {
   const grid = uiNode("div", "rail-grid");
   matrix.forEach((chars, rail) => {
@@ -238,6 +251,47 @@ function renderRailGrid(target, prefix, matrix, hideAll) {
     grid.append(row);
   });
   document.getElementById(target).replaceChildren(grid);
+}
+
+function saveRailImage(display, controls, filename) {
+  const grid = document.querySelector('#' + display + ' .rail-grid');
+  const button = document.querySelector('#' + controls + ' button');
+  if (!grid) return showToast(button, i18n.t('message.20'), 'error');
+  const rows = grid.querySelectorAll('.rail-row');
+  const columns = rows[0].querySelectorAll('.rail-cell').length;
+  // Wrap long layouts in groups of complete rails to avoid a 17,620 px canvas at 500 columns.
+  const perGroup = 50;
+  const groupHeight = (rows.length + 1) * 40;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(800, 140 + 35 * Math.min(columns, perGroup));
+  canvas.height = Math.max(400, 20 + groupHeight * Math.ceil(columns / perGroup));
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '16px monospace';
+  ctx.strokeStyle = '#cccccc';
+  rows.forEach((row, rail) => {
+    const label = row.querySelector('.rail-label').textContent;
+    row.querySelectorAll('.rail-cell').forEach((cell, col) => {
+      const x = 120 + (col % perGroup) * 35;
+      const y = 50 + rail * 40 + Math.floor(col / perGroup) * groupHeight;
+      ctx.fillStyle = '#333333';
+      if (col % perGroup === 0) ctx.fillText(label, 20, y);
+      if (cell.classList.contains('filled')) {
+        ctx.fillStyle = '#e0e0e0';
+        ctx.fillRect(x, y - 20, 30, 25);
+        ctx.fillStyle = '#333333';
+        ctx.fillText(cell.textContent, x + 8, y - 2);
+      } else {
+        ctx.strokeRect(x, y - 20, 30, 25);
+      }
+    });
+  });
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = canvas.toDataURL();
+  link.click();
+  showToast(button, i18n.t('message.21'), 'success');
 }
 
 function renderIntermediate(target, matrix) {
