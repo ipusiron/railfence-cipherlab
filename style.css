@@ -472,11 +472,11 @@ button:disabled {
 
 @keyframes toastSlideIn {
   from {
-    transform: translate(-50%, -120%);
+    transform: translateY(20%);
     opacity: 0;
   }
   to {
-    transform: translate(-50%, -100%);
+    transform: translateY(0);
     opacity: 1;
   }
 }
